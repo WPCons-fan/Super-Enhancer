@@ -2923,7 +2923,37 @@ function evolveOne(Fp, o){
   const solidN = plates.reduce((a, p) => a + p.area, 0) || 1;
   // rifting: a big plate may split along a wobbly great circle
   const cands = plates.filter(p => p.area / solidN > 0.1).sort(() => r() - 0.5);
-  if(cands.length && r() < clamp(dt / 70*S, 0, 0.75)){
+  let didRift = false;
+  const gate = cands.length && r() < clamp(dt / 70*S, 0, 0.75);
+  if(gate){
+    // first try a rift that follows the plate's own lakes and valleys from coast to coast
+    const p = cands[0], wk = weakOf(Fp);
+    let st = null, bw = 0.6;
+    for(let k = 0; k < 900; k++){ const i = p.px[(r()*p.px.length) | 0]; if(wk[i] > bw){ bw = wk[i]; st = i; } }
+    for(let tries = 0; tries < 3 && !didRift; tries++){
+      const i0 = st != null && tries === 0 ? st : p.px[(r()*p.px.length) | 0], y0 = (i0 / W) | 0, x0 = i0 - y0*W;
+      const ax = st != null && tries === 0 ? axisAt(Fp, x0, y0, Math.round(W / 60)) : null, hd = ax != null ? ax : r()*Math.PI;
+      const R = riftPath(Fp, x0, y0, hd, { seed: seedOf(o.seed, 40 + tries), maxLen: W*0.4, toSea: true });
+      if(!(R.ends[0] && R.ends[1])) continue;
+      const cut = splitPath(Fp, p.px, R.pts);
+      if(!cut || cut.A.length < p.px.length*0.15 || cut.B.length < p.px.length*0.15) continue;
+      const sa = splitAxis(Fp, R.pts, cut.A, cut.B), nrm = sa.nrm, inA = cut.mark;
+      const q = { id: base.next + 1, px: Int32Array.from(cut.A), area: cut.A.length }, RA = [], RB = [];
+      for(const i of cut.A) plab[i] = q.id;
+      const c0 = vecAt(((Math.round(R.pts[R.pts.length >> 1][0]) % W) + W) % W, clamp(Math.round(R.pts[R.pts.length >> 1][1]), 0, H - 1), g), d0 = dot(c0, nrm);
+      for(let k = 0; k < p.ring.length; k++){
+        const i = p.ring[k], y = (i / W) | 0, x = i - y*W; let a = 0, bb = 0;
+        for(let dy = -2; dy <= 2; dy++){ const yy = y + dy; if(yy < 0 || yy >= H) continue; for(let dx = -2; dx <= 2; dx++){ const j = yy*W + (x + dx + W) % W; if(inA[j]) a++; else if(plab[j] === p.id) bb++; } }
+        const toA = a > bb || (a === bb && dot(vecAt(x, y, g), nrm) > d0);
+        if(toA){ plab[i] = q.id; RA.push(i); } else RB.push(i);
+      }
+      q.ring = Int32Array.from(RA); p.ring = Int32Array.from(RB); p.px = Int32Array.from(cut.B); p.area = cut.B.length;
+      q.c = sa.ca; p.c = sa.cb; q.split = nrm; p.split = [-nrm[0], -nrm[1], -nrm[2]];
+      plates.push(q); didRift = true;
+      notes.push({ k: 'rift', t: 'A rift ' + (R.follow > 0.15 ? 'opens along the lakes and valleys of ' : 'splits ') + (names.get(p.id) || 'a continent') + (R.follow > 0.15 ? ' and splits it in two' : ' in two') });
+    }
+  }
+  if(gate && !didRift){ // no clean line through lakes and valleys: fall back to a wobbly great circle
     const p = cands[0], nrm = norm(cross(p.c, norm([gauss(r), gauss(r), gauss(r)]))), wob = noiseField(seedOf(P.seed, 61), 5, 3, W, H);
     const side = i => { const y = (i / W) | 0; return dot(vecAt(i - y*W, y, g), nrm) + (wob[i] - 0.5)*0.09 > 0; };
     const A = [], B = []; for(let k = 0; k < p.px.length; k++) (side(p.px[k]) ? A : B).push(p.px[k]);
@@ -3002,6 +3032,124 @@ function texSource(F, pred, cx, cy, rad, seed){
   if(!best || bs < 20) return null;
   return i => { const y = (i / W) | 0, x = i - y*W, yy = clamp(y + best[1], 0, H - 1), j = yy*W + (x + best[0] + W*4) % W; return pred(j) ? j : -1; };
 }
+/* ---------- rifts follow the map's own weak lines: lakes, inland seas, dark valleys ---------- */
+const angd = (a, b) => { let d = (a - b) % TAU; if(d > Math.PI) d -= TAU; if(d < -Math.PI) d += TAU; return d; };
+function weakOf(F){
+  if(F.c.weak) return F.c.weak;
+  const { W, H, n, cls, px } = F, w = new Float32Array(n), lake = new Uint8Array(n), ws = new Uint8Array(n);
+  for(let i = 0; i < n; i++) ws[i] = cls[i] === 0 ? 1 : 0;
+  for(const c of regions(ws, W, H).list) if(c.area < n*0.004) for(let k = 0; k < c.px.length; k++){ lake[c.px[k]] = 1; w[c.px[k]] = 1; }
+  const low = F.low(), mm = [0, 0, 0];
+  for(let i = 0, j = 0; i < n; i++, j += 4) if(cls[i] === 1){ low(i, mm); const L = 0.3*px[j] + 0.59*px[j + 1] + 0.11*px[j + 2], Lm = 0.3*mm[0] + 0.59*mm[1] + 0.11*mm[2], v = clamp((Lm - L - 4) / 30, 0, 1)*0.45; if(v > w[i]) w[i] = v; }
+  // soften so the tracer can feel a lake or valley a few pixels away
+  const r = Math.max(1, Math.round(W / 1024)), tmp = new Float32Array(n);
+  for(let pass = 0; pass < 2; pass++){
+    for(let y = 0; y < H; y++){ const o = y*W; let acc = 0; for(let k = -r; k <= r; k++) acc += w[o + ((k + W) % W)]; for(let x = 0; x < W; x++){ tmp[o + x] = acc / (2*r + 1); acc += w[o + (x + r + 1) % W] - w[o + (x - r + W) % W]; } }
+    for(let x = 0; x < W; x++){ let acc = 0, cnt = 0; for(let k = 0; k <= r && k < H; k++){ acc += tmp[k*W + x]; cnt++; } for(let y = 0; y < H; y++){ w[y*W + x] = Math.max(lake[y*W + x], acc / cnt); const a = y + r + 1, b = y - r; if(a < H){ acc += tmp[a*W + x]; cnt++; } if(b >= 0){ acc -= tmp[b*W + x]; cnt--; } } }
+  }
+  F.c.lake = lake;
+  return (F.c.weak = w);
+}
+function traceRift(F, x0, y0, hd, o){ // walks from (x0, y0) along heading hd (pixel space), bending toward lakes and valleys
+  const { W, H, cls } = F, wk = weakOf(F), lake = F.c.lake, r = rng(o.seed), st = Math.max(1.2, W / 1400), look = Math.max(10, W / 55), maxN = Math.ceil(o.maxLen / st);
+  const at = (x, y) => { const yy = Math.round(y); if(yy < 1 || yy >= H - 1) return -1; return yy*W + ((Math.round(x) % W) + W) % W; };
+  const wAt = (x, y) => { const i = at(x, y); return i < 0 ? -0.6 : cls[i] === 0 && !lake[i] ? (o.toSea ? 0.35 : -0.5) : wk[i]; };
+  let x = x0, y = y0, h = hd, follow = 0, reached = null, mh = 0;
+  const pts = [[x, y]];
+  for(let s = 0; s < maxN; s++){
+    let best = 0, bs = -1e9;
+    for(let a = -0.75; a <= 0.751; a += 0.125){
+      const hh = h + a; let sc = 0;
+      for(let k = 1; k <= 8; k++){ const d = look*k/8; sc += wAt(x + Math.cos(hh)*d, y + Math.sin(hh)*d)*(1.25 - k*0.1); }
+      const dev = angd(hh, hd); sc -= 0.5*Math.abs(a) + 0.9*dev*dev;
+      if(sc > bs){ bs = sc; best = a; }
+    }
+    mh = mh*0.93 + gauss(r)*0.035;                       // slow meander where the land gives no hint
+    const here = wk[at(x, y)] || 0;
+    h += best*0.5 + mh*(1 - Math.min(1, here*1.5)) + gauss(r)*0.04;
+    x += Math.cos(h)*st; y += Math.sin(h)*st;
+    const i = at(x, y); if(i < 0){ reached = 'edge'; break; }
+    pts.push([x, y]); if(wk[i] > 0.5) follow++;
+    if(cls[i] === 0 && !lake[i]){ reached = 'sea'; break; }
+  }
+  return { pts, reached, follow };
+}
+function riftStart(F, cx, cy, rad, hd){ // snap to a lake or valley inside the bubble, close to the arrow's line
+  const { W, H, cls } = F, wk = weakOf(F), ux = Math.cos(hd), uy = Math.sin(hd);
+  let best = null, bs = -1e9;
+  for(let dy = -rad; dy <= rad; dy++) for(let dx = -rad; dx <= rad; dx++){
+    const d = Math.hypot(dx, dy); if(d > rad) continue;
+    const y = Math.round(cy + dy); if(y < 1 || y >= H - 1) continue;
+    const i = y*W + ((Math.round(cx + dx) % W) + W) % W; if(wk[i] < 0.5 || (cls[i] === 0 && !F.c.lake[i])) continue;
+    const perp = Math.abs(dx*uy - dy*ux), v = wk[i] - 0.5*perp / rad - 0.2*d / rad;
+    if(v > bs){ bs = v; best = [cx + dx, cy + dy]; }
+  }
+  return best || [cx, cy];
+}
+function axisAt(F, x0, y0, R){ // main direction of the weak feature around a point (for lakes: their long axis)
+  const { W, H } = F, wk = weakOf(F); let sxx = 0, syy = 0, sxy = 0, m = 0;
+  for(let dy = -R; dy <= R; dy++) for(let dx = -R; dx <= R; dx++){ const y = Math.round(y0 + dy); if(y < 0 || y >= H) continue; const v = wk[y*W + ((Math.round(x0 + dx) % W) + W) % W]; if(v < 0.5) continue; sxx += v*dx*dx; syy += v*dy*dy; sxy += v*dx*dy; m += v; }
+  if(m < 6) return null;
+  return 0.5*Math.atan2(2*sxy, sxx - syy);
+}
+function riftPath(F, x0, y0, hd, o){ // both directions from the start, joined into one line
+  const f = traceRift(F, x0, y0, hd, o), b = traceRift(F, x0, y0, hd + Math.PI, Object.assign({}, o, { seed: seedOf(o.seed, 9) }));
+  const pts = b.pts.slice(1).reverse().concat(f.pts);
+  return { pts, ends: [b.reached === 'sea', f.reached === 'sea'], follow: (f.follow + b.follow) / Math.max(1, pts.length) };
+}
+function carveRift(F, R, s, seed){ // a rift valley: a chain of long lakes in a darker valley floor
+  const { W, H, n } = F, pts = R.pts, pt = painter(F, seed), nz = F.nz(), wob = noiseField(seedOf(P.seed, 63), 16, 2, W, H), cls0 = F.cls.slice(), r = rng(seed);
+  const L = [0]; for(let k = 1; k < pts.length; k++) L.push(L[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
+  const tot = L[L.length - 1] || 1, wB = Math.max(1.3, (1.0 + 1.9*s)*W / 2048), knot = Math.max(6, 14*W / 2048);
+  const kn = Array.from({ length: Math.ceil(tot / knot) + 3 }, () => r()), kn2 = Array.from({ length: Math.ceil(tot / (knot*2.2)) + 3 }, () => r());
+  const prof = (A, t, step) => { const u = t / step, k = Math.floor(u), f = u - k, e = f*f*(3 - 2*f); return A[k] + (A[k + 1] - A[k])*e; };
+  const dn = new Map(); // pixel -> [normalised distance, position along the rift]
+  for(let k = 0; k < pts.length; k++){
+    const t = L[k] / tot; let tp = 1;
+    if(!R.ends[0]) tp *= 0.3 + 0.7*sstep(0, 0.22, t); if(!R.ends[1]) tp *= 0.3 + 0.7*sstep(0, 0.22, 1 - t);
+    const w = wB*tp*(0.7 + 0.6*prof(kn, L[k], knot)), Rr = Math.ceil(w*3.6 + 2), px = pts[k][0], py = pts[k][1];
+    for(let dy = -Rr; dy <= Rr; dy++){ const y = Math.round(py) + dy; if(y < 1 || y >= H - 1) continue;
+      for(let dx = -Rr; dx <= Rr; dx++){ const xx = Math.round(px) + dx, d = Math.hypot(xx - px, y - py) / w; if(d > 3.6) continue; const i = y*W + ((xx % W) + W) % W, e = dn.get(i); if(!e || d < e[0]) dn.set(i, [d, L[k]]); } }
+  }
+  let changed = 0;
+  for(const [i, [d0, t]] of dn){
+    if(cls0[i] !== 1) continue;
+    const d = d0 + (nz[i] - 0.5)*0.5 + (wob[i] - 0.5)*0.7, chain = s >= 1.15 || prof(kn2, t, knot*2.2) > 0.3;
+    if(d < 1 && chain){ pt.ocean(i); changed++; continue; }
+    const j = i*4, f = d0 < 2 ? 0.2 : d0 < 2.8 ? 0.2*(2.8 - d0) / 0.8 : d0 < 3.6 ? -0.06*(1 - Math.abs(d0 - 3.2) / 0.4) : 0, k = 1 - f*Math.min(1.3, s);
+    if(f) for(let q = 0; q < 3; q++) F.px[j + q] = F.px[j + q]*k;
+  }
+  pt.heal(); F.dirty();
+  return changed;
+}
+function splitPath(F, list, pts){ // cuts a landmass in two along a traced line; null if the line does not cut all the way
+  const { W, H, n } = F, inL = new Uint8Array(n), bar = new Uint8Array(n);
+  for(let k = 0; k < list.length; k++) inL[list[k]] = 1;
+  const at = (x, y) => { const yy = Math.round(y); if(yy < 0 || yy >= H) return -1; return yy*W + ((Math.round(x) % W) + W) % W; };
+  for(let k = 1; k < pts.length; k++){ const [ax, ay] = pts[k - 1], [bx, by] = pts[k], m = Math.ceil(Math.hypot(bx - ax, by - ay)*2) + 1;
+    for(let q = 0; q <= m; q++){ const x = ax + (bx - ax)*q/m, y = ay + (by - ay)*q/m; for(let dy = -1; dy <= 1; dy++) for(let dx = -1; dx <= 1; dx++){ const i = at(x + dx, y + dy); if(i >= 0) bar[i] = 1; } } }
+  const mid = pts.length >> 1, [x, y] = pts[mid], [x2, y2] = pts[Math.min(pts.length - 1, mid + 3)], l = Math.hypot(x2 - x, y2 - y) || 1, nx = -(y2 - y) / l, ny = (x2 - x) / l;
+  const seedOn = sg => { for(let d = 2; d < 40; d++){ const i = at(x + sg*nx*d, y + sg*ny*d); if(i >= 0 && inL[i] && !bar[i]) return i; } return -1; };
+  const sa = seedOn(1), sb = seedOn(-1); if(sa < 0 || sb < 0) return null;
+  const mark = new Uint8Array(n), q = new Int32Array(list.length + 8); let h = 0, t = 0; q[t++] = sa; mark[sa] = 1;
+  while(h < t){ const i = q[h++], yy = (i / W) | 0, xx = i - yy*W;
+    for(let d = 0; d < 4; d++){ const y3 = yy + (d === 2 ? 1 : d === 3 ? -1 : 0); if(y3 < 0 || y3 >= H) continue; const j = y3*W + (xx + (d === 0 ? 1 : d === 1 ? -1 : 0) + W) % W; if(inL[j] && !bar[j] && !mark[j]){ mark[j] = 1; q[t++] = j; } } }
+  if(mark[sb]) return null;
+  const A = [], B = []; for(let k = 0; k < list.length; k++) (mark[list[k]] ? A : B).push(list[k]);
+  if(A.length < 30 || B.length < 30) return null;
+  return { A, B, mark };
+}
+function splitAxis(F, pts, A, B){ // rotation axis that pulls the two sides straight apart, and the +normal side
+  const { W, H } = F, g = geo(W, H), v = p => vecAt(((Math.round(p[0]) % W) + W) % W, clamp(Math.round(p[1]), 0, H - 1), g);
+  const c0 = v(pts[pts.length >> 1]), e = v(pts[pts.length - 1]), b = v(pts[0]);
+  let along = [e[0] - b[0], e[1] - b[1], e[2] - b[2]]; const dd = dot(along, c0); along = norm([along[0] - dd*c0[0], along[1] - dd*c0[1], along[2] - dd*c0[2]]);
+  let nrm = norm(cross(c0, along));
+  const cen = arr => { let s = [0, 0, 0]; for(let k = 0; k < arr.length; k += 5){ const i = arr[k], y = (i / W) | 0, u = vecAt(i - y*W, y, g); s = [s[0] + u[0], s[1] + u[1], s[2] + u[2]]; } return norm(s); };
+  const ca = cen(A), cb = cen(B);
+  if(dot(ca, nrm) < dot(cb, nrm)){ nrm = nrm.map(q => -q); along = along.map(q => -q); }
+  return { along, nrm, ca, cb };
+}
+const pxF = (v, W, H) => [(Math.atan2(v[1], v[0]) + Math.PI) / TAU*W - 0.5, (HPI - Math.asin(clamp(v[2], -1, 1))) / Math.PI*H - 0.5];
 function local(px0, W, H, o){
   const F = new Frame(new Uint8ClampedArray(px0), W, H), n = W*H, s = clamp(o.amount || 1, 0.2, 2.5), seed = o.seed >>> 0, g = geo(W, H);
   const cx = o.cx, cy = o.cy, rad = Math.max(4, o.r);
@@ -3071,17 +3219,33 @@ function local(px0, W, H, o){
       const { lab, list } = F.regions(), plab = new Int32Array(n).fill(-1), plates = [];
       const cen = reg.cv;
       if(o.op === 'rift'){
-        const brg = o.bearing != null ? o.bearing : 0, c0 = vecAt(((Math.round(cx) % W) + W) % W, clamp(Math.round(cy), 0, H - 1), g);
-        const along = bearingVec(c0, brg), nrm = norm(cross(c0, along)), wob = noiseField(seedOf(P.seed, 61), 5, 3, W, H);
-        const A = [], B = [];
-        for(let k = 0; k < reg.px.length; k++){ const i = reg.px[k], y = (i / W) | 0, x = i - y*W, sd = dot(vecAt(x, y, g), nrm) + (wob[i] - 0.5)*0.05; (sd > 0 ? A : B).push(i); }
-        if(A.length < 30 || B.length < 30) return refuse('The rift line misses the land. Drag the bubble over the middle of the landmass.');
-        const pa = { id: 1, px: Int32Array.from(A) }, pb = { id: 2, px: Int32Array.from(B) };
-        for(const i of A) plab[i] = 1; for(const i of B) plab[i] = 2;
-        const th = (0.6 + 2.6*s)*Math.PI/180;
-        pa.M = rotM(along, -th/2); pb.M = rotM(along, th/2); // side A (+normal) moves further along +normal
-        plates.push(pa, pb);
-        msg = s < 0.7 ? 'A rift valley cracks the land open.' : 'A rift tears the landmass apart and a new sea floods in.';
+        const brg = o.bearing != null ? o.bearing : 0, c0 = vecAt(((Math.round(cx) % W) + W) % W, clamp(Math.round(cy), 0, H - 1), g), al = bearingVec(c0, brg);
+        const p1 = pxF(norm([c0[0] + al[0]*0.01, c0[1] + al[1]*0.01, c0[2] + al[2]*0.01]), W, H);
+        let ddx = p1[0] - cx; if(ddx > W/2) ddx -= W; if(ddx < -W/2) ddx += W;
+        const hd = Math.atan2(p1[1] - cy, ddx), [sx, sy] = riftStart(F, cx, cy, Math.round(rad), hd);
+        const tear = s >= 1.4, pct = R => Math.round(R.follow*100);
+        if(tear){
+          const R = riftPath(F, sx, sy, hd, { seed, maxLen: W*0.45, toSea: true });
+          const cut = R.ends[0] && R.ends[1] ? splitPath(F, reg.px, R.pts) : null;
+          if(cut){
+            const ax = splitAxis(F, R.pts, cut.A, cut.B), pa = { id: 1, px: Int32Array.from(cut.A) }, pb = { id: 2, px: Int32Array.from(cut.B) };
+            for(const i of cut.A) plab[i] = 1; for(const i of cut.B) plab[i] = 2;
+            const th = (0.35 + 1.5*(s - 1.3))*Math.PI/180;
+            pa.M = rotM(ax.along, -th/2); pb.M = rotM(ax.along, th/2);
+            plates.push(pa, pb);
+            msg = 'The rift tore the landmass apart along its weak lines' + (R.follow > 0.15 ? ' (it followed lakes and valleys for ' + pct(R) + '% of the way)' : '') + ', and a new sea floods in.';
+          } else {
+            changed = carveRift(F, riftPath(F, sx, sy, hd, { seed, maxLen: rad*(1.2 + 0.8*s) }), s, seed);
+            msg = 'The rift could not cut all the way to the sea here, so it opened a rift valley instead.';
+            break;
+          }
+        } else {
+          const R = riftPath(F, sx, sy, hd, { seed, maxLen: rad*(1.0 + 0.8*s) });
+          changed = carveRift(F, R, s, seed);
+          if(!changed && R.pts.length < 4) return refuse('The rift line misses the land. Drag the bubble over the middle of the landmass.');
+          msg = (R.follow > 0.15 ? 'A rift valley opens along the existing lakes and valleys (' + pct(R) + '% of its length).' : 'A rift valley cracks the land open.') + (s < 1.4 ? ' Raise the strength above 1.4× to tear the land apart.' : '');
+          break;
+        }
       } else {
         const p = { id: 1, px: reg.px }; for(let k = 0; k < reg.px.length; k++) plab[reg.px[k]] = 1;
         let M;
@@ -3140,7 +3304,7 @@ if(typeof self !== 'undefined' && typeof module === 'undefined'){
     }catch(err){ self.postMessage({ id: m.id, type: 'err', msg: String(err && err.message || err) }); }
   };
 }
-if(typeof module !== 'undefined') module.exports = { initPalette, evolveOne, local, describe, Frame, classify, setP: p => { P = p; }, getP: () => P };
+if(typeof module !== 'undefined') module.exports = { _r: { riftPath, weakOf, riftStart, traceRift, carveRift }, initPalette, evolveOne, local, describe, Frame, classify, setP: p => { P = p; }, getP: () => P };
 </script>
 <script id="seEvo">
 (() => {
@@ -3515,7 +3679,9 @@ function openEdit(o){ // o: { op, u, v, r, bearing, amount, title, reason }
   q('evAmt').value = S.edit.amount; q('evAmtLbl').textContent = (+S.edit.amount).toFixed(1) + '×';
   setOp(S.edit.op); render();
 }
-function setOp(k){ if(!S.edit) return; S.edit.op = k; for(const b of q('evOps').children) b.classList.toggle('on', b.dataset.op === k); q('evBTag').textContent = OPS[k].i + ' ' + OPS[k].t; bubble.classList.toggle('rift', k === 'rift'); q('evBDir').classList.toggle('hide', !OPS[k].dir); placeBubble(); }
+function setOp(k){ if(!S.edit) return; S.edit.op = k; for(const b of q('evOps').children) b.classList.toggle('on', b.dataset.op === k); q('evBTag').textContent = OPS[k].i + ' ' + OPS[k].t; bubble.classList.toggle('rift', k === 'rift'); q('evBDir').classList.toggle('hide', !OPS[k].dir);
+  q('evEditHint').textContent = k === 'rift' ? 'Point the arrow roughly along the rift. It snaps to lakes and valleys inside the bubble and follows them. Up to 1.3× it opens a rift valley; 1.4× and above tears the land apart to the sea.' : 'Drag the bubble to move it, drag its edge knob to resize, and drag the arrow to set a direction.';
+  placeBubble(); }
 function closeEdit(){ S.edit = null; q('evEdit').classList.add('hide'); bubble.classList.add('hide'); }
 q('evEditX').onclick = closeEdit; q('evEditCancel').onclick = closeEdit;
 q('evAmt').oninput = () => { if(S.edit){ S.edit.amount = +q('evAmt').value; q('evAmtLbl').textContent = S.edit.amount.toFixed(1) + '×'; } };
