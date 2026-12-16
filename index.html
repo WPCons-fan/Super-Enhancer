@@ -340,6 +340,58 @@ main.ev{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;max-width:1360
 /* Enhance's analysis popup stays open in the background while Evolution is shown */
 body.ev-on #ai{display:none!important}
 body.ev-on.se-lock{position:static;overflow:visible}
+
+/* ---- hold to compare (futures) ---- */
+.ev-cmp{position:relative;border-radius:9px;overflow:hidden;touch-action:pan-x pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;--cut:100%}
+.ev-cmp.cmp{touch-action:none}
+.ev-cmp .bf{position:absolute;inset:0;width:100%;height:100%;clip-path:inset(0 calc(100% - var(--cut)) 0 0);opacity:0;transition:opacity .1s}
+.ev-cmp.cmp .bf{opacity:1}
+.ev-cmp .ln{position:absolute;top:0;bottom:0;left:var(--cut);width:2px;margin-left:-1px;background:#e0faff;box-shadow:0 0 8px #75e8ff;opacity:0;pointer-events:none}
+.ev-cmp.wipe .ln{opacity:1}
+.ev-cmp .tg{position:absolute;top:6px;font:800 9.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:3px 6px;border-radius:6px;background:rgba(2,6,18,.8);border:1px solid rgba(117,232,255,.5);color:#e0faff;opacity:0;pointer-events:none}
+.ev-cmp .tg.b{left:6px}.ev-cmp .tg.a{right:6px}
+.ev-cmp.cmp .tg.b,.ev-cmp.wipe .tg.a{opacity:1}
+.ev-cmp .hl{position:absolute;right:6px;bottom:6px;font:700 9.5px var(--mono);padding:3px 7px;border-radius:6px;background:rgba(2,6,18,.72);color:#bfdbfe;pointer-events:none;transition:opacity .2s}
+.ev-cmp.cmp .hl,.ev-cmp.used .hl{opacity:0}
+.ev-stage{-webkit-touch-callout:none}
+.ev-stagehint{margin:8px 0 0}
+.ev-cmphint{margin:10px 0 0}
+.ev-cpick{display:none}
+
+/* ---- phones and tablets: one column, swipeable futures, bottom bar ---- */
+.ev-dock{display:none}
+@media (max-width:999px){
+  .ev.loaded #evStageCard{order:1}.ev.loaded #evCandCard{order:2}.ev.loaded #evTimeCard{order:3}.ev.loaded #evEvoCard{order:4}.ev.loaded #evEventCard{order:5}.ev.loaded #evChatCard{order:6}.ev.loaded #evSrcCard{order:7}
+  main.ev{padding-bottom:18px}
+  .ev-dock{order:99;display:flex;position:sticky;bottom:0;z-index:20;gap:6px;align-items:stretch;margin:0 -6px;padding:8px 8px max(8px,env(safe-area-inset-bottom));background:rgba(2,5,11,.94);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-bottom:0;border-radius:16px 16px 0 0;box-shadow:0 -10px 30px rgba(0,0,0,.55)}
+  .ev-dock>button{flex:none;width:50px;min-height:50px;display:grid;place-items:center;align-content:center;gap:2px;font-size:17px;line-height:1;border:1px solid var(--line);background:#030814;color:var(--ink2);border-radius:12px;padding:4px 0;cursor:pointer}
+  .ev-dock>button span{font:700 8.5px var(--mono);text-transform:uppercase;letter-spacing:.04em}
+  .ev-dock .ev-sel{flex:none;padding:0 6px;border-radius:12px;font-size:12px}
+  .ev-dock .ev-dgo{flex:1;width:auto;min-width:0;display:flex;align-items:center;justify-content:center;padding:0 8px;background:linear-gradient(135deg,#2563eb,#0369a1);border-color:#60a5fa;color:#fff;font:800 13px var(--sans);box-shadow:0 0 18px rgba(37,99,235,.4)}
+  .ev-dock .ev-dgo b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ev-dock .ev-dgo:disabled{opacity:.55}
+  .ev.typing .ev-dock{display:none}
+  body.ev-on .ev-toast{bottom:calc(86px + env(safe-area-inset-bottom))}
+}
+@media (max-width:760px){
+  #evCandCard{--cp:16px}
+  .ev-cpick{display:flex;gap:6px;margin:0 0 10px}
+  .ev-cpick button{flex:1;padding:10px 0;border-radius:10px;border:1px solid var(--line);background:#030814;color:var(--ink2);font:800 12px var(--mono);cursor:pointer}
+  .ev-cpick button.on{border-color:#75e8ff;color:#e0faff;background:#0b2447;box-shadow:0 0 12px rgba(117,232,255,.3)}
+  .ev-cpick button:disabled{opacity:.45}
+  .ev-cands{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;margin:0 calc(-1*var(--cp));padding:2px var(--cp) 6px;scroll-padding:0 var(--cp);scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+  .ev-cands::-webkit-scrollbar{display:none}
+  .ev-cand{flex:0 0 86%;scroll-snap-align:center;scroll-snap-stop:always}
+}
+@media (max-width:700px){
+  #evStageCard,#evCandCard{padding:12px}
+  #evCandCard{--cp:12px}
+  .ev .ev-tools .btn{min-height:42px}
+  .ev-seg button{padding:12px 0}
+  .ev-ops button{padding:9px 12px;font-size:12.5px}
+  .ev-th{width:112px}
+  .ev-cand li{font-size:12.5px}
+}
 </style>
 </head>
 <body>
@@ -502,9 +554,10 @@ body.ev-on.se-lock{position:static;overflow:visible}
         <button class="btn" id="evZOut" type="button" title="Zoom out">−</button>
         <button class="btn" id="evZFit" type="button" title="Fit">Fit</button>
         <button class="btn" id="evZIn" type="button" title="Zoom in">+</button>
-        <button class="btn" id="evHold" type="button" title="Hold to see the frame before">◐ Hold: before</button>
+        <button class="btn" id="evHold" type="button" title="Hold to see the frame before">◐ Hold: compare</button>
         <span class="meta" id="evMeta"></span>
       </div>
+      <p class="hint ev-stagehint">Tap a spot to edit it · press and hold the map to see the frame before · keep holding and slide sideways to wipe between them.</p>
       <div class="ev-edit hide" id="evEdit">
         <div class="ev-edith"><b id="evEditTtl">Edit this spot</b><button class="btn" id="evEditX" type="button">✕</button></div>
         <div class="ev-ops" id="evOps"></div>
@@ -516,7 +569,9 @@ body.ev-on.se-lock{position:static;overflow:visible}
 
     <section class="card hide" id="evCandCard">
       <div class="h"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 3v12M6 15a3 3 0 103 3V9a3 3 0 013-3h6"/><path d="M15 3l3 3-3 3"/></svg><span id="evCandTtl">Choose a future</span><span class="r" id="evCandTag"></span></div>
+      <div class="ev-cpick" id="evCPick" role="tablist" aria-label="Futures"></div>
       <div class="ev-cands" id="evCands"></div>
+      <p class="hint ev-cmphint">Press and hold a map to see the frame before it. Keep holding and slide sideways to wipe between before and after.</p>
       <div class="ev-tools"><button class="btn" id="evReroll" type="button">↻ Reroll all three</button><button class="btn" id="evCandX" type="button">Close</button><span class="meta" id="evCandMeta"></span></div>
     </section>
 
@@ -544,6 +599,14 @@ body.ev-on.se-lock{position:static;overflow:visible}
       <span class="meta ev-zipmeta" id="evZipMeta"></span>
     </section>
   </div>
+
+  <nav class="ev-dock" id="evDock" aria-label="Evolution quick actions">
+    <button type="button" data-go="evStageCard" title="Go to the map">🗺<span>Map</span></button>
+    <button type="button" data-go="evTimeCard" title="Go to the timeline">🎞<span>Frames</span></button>
+    <select id="evDockStep" class="ev-sel" title="Time step"><option value="1">+1 My</option><option value="5">+5 My</option><option value="10">+10 My</option><option value="20" selected>+20 My</option><option value="50">+50 My</option><option value="100">+100 My</option></select>
+    <button type="button" class="ev-dgo" id="evDockGo"><b id="evDockTxt">⬆ Load a map</b></button>
+    <button type="button" data-go="evChatCard" title="Go to the playground">💬<span>Ask</span></button>
+  </nav>
 </main>
 
 
@@ -3092,6 +3155,11 @@ const fmtPct = v => (Math.round(v*1000)/10) + '%';
 function seedOf(){ let h = 0x811C9DC5; for(const x of arguments){ h = Math.imul(h ^ (x | 0), 0x01000193); h ^= h >>> 15; h = Math.imul(h, 0x2C1B3C6D); h ^= h >>> 12; } return h >>> 0; }
 const rndSeed = () => (crypto.getRandomValues(new Uint32Array(1))[0] % 900000) + 100000;
 function toast(msg, bad){ const t = document.createElement('div'); t.className = 'ev-toast' + (bad ? ' bad' : ''); t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), bad ? 5200 : 3200); }
+const phone = () => matchMedia('(max-width:999px)').matches;
+function goTo(el){ if(!el) return; const top = document.querySelector('.top'), off = (top && getComputedStyle(top).position !== 'static' ? top.getBoundingClientRect().height : 0) + 10; window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - off), behavior: 'smooth' }); }
+const leftIn = (box, el) => box.scrollLeft + el.getBoundingClientRect().left - box.getBoundingClientRect().left;
+function centerIn(box, el, smooth){ box.scrollTo({ left: leftIn(box, el) - (box.clientWidth - el.offsetWidth)/2, behavior: smooth === false ? 'auto' : 'smooth' }); }
+const inView = el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; };
 function canvas(w, h){ const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 function shrink(src, w, h){ const c = canvas(w, h), x = c.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, w, h); return c; }
 const pngOf = c => new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('PNG encode failed')), 'image/png'));
@@ -3223,7 +3291,7 @@ async function evolve(parentIdx, mode, target){
   q('evCandCard').classList.remove('hide');
   q('evCandTtl').textContent = mode === 'replace' ? 'Recreate frame ' + (target + 1) : 'Choose the future of frame ' + (parentIdx + 1);
   q('evCandTag').textContent = '+' + dt + ' My';
-  q('evCandCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  if(phone()) goTo(q('evCandCard')); else q('evCandCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   S.busy = true; refresh();
   const t0 = performance.now(), px = await rgbaOf(parent), n = Math.min(poolSize(S.W), futures.length), parts = [];
   const groups = Array.from({ length: n }, () => []); futures.forEach((f, k) => groups[k % n].push(k));
@@ -3243,15 +3311,62 @@ async function evolve(parentIdx, mode, target){
 function fromBuf(buf){ const c = canvas(S.W, S.H); c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf), S.W, S.H), 0, 0); return c; }
 const THINK = ['Reading coastlines…', 'Finding the plates…', 'Following the mantle flow…', 'Moving continents over the globe…', 'Checking for collisions…', 'Looking for rifts…', 'Balancing ice and sea level…'];
 async function thinkLoop(mine){ let k = 0; while(S.cands === mine && mine.list.some(x => !x)){ for(const el of document.querySelectorAll('.ev-cand.wait .think')) el.textContent = THINK[(k + +el.dataset.k*2) % THINK.length]; k++; await sleep(650); } }
+/* press and hold a future to see the frame before it; slide sideways to wipe */
+function holdCompare(box){
+  let t = null, on = false, id = null, x0 = 0, y0 = 0, swallow = false;
+  const cut = fr => box.style.setProperty('--cut', (fr*100).toFixed(2) + '%');
+  box.addEventListener('pointerdown', e => {
+    if(e.button > 0) return; id = e.pointerId; x0 = e.clientX; y0 = e.clientY; clearTimeout(t);
+    t = setTimeout(() => { on = true; cut(1); box.classList.add('cmp'); box.classList.remove('wipe'); try{ box.setPointerCapture(id); }catch(_){} if(navigator.vibrate) navigator.vibrate(8); }, 230);
+  });
+  box.addEventListener('pointermove', e => {
+    if(e.pointerId !== id) return;
+    if(!on){ if(Math.hypot(e.clientX - x0, e.clientY - y0) > 8){ clearTimeout(t); t = null; } return; }
+    e.preventDefault();
+    if(box.classList.contains('wipe') || Math.abs(e.clientX - x0) > 10){ box.classList.add('wipe'); const r = box.getBoundingClientRect(); cut(clamp((e.clientX - r.left) / r.width, 0, 1)); }
+  });
+  const end = e => { if(e.pointerId !== id) return; clearTimeout(t); t = null; id = null; if(on){ on = false; swallow = e.type === 'pointerup'; box.classList.remove('cmp', 'wipe'); cut(1); S.cmpUsed = true; } };
+  for(const k of ['pointerup', 'pointercancel', 'lostpointercapture']) box.addEventListener(k, end);
+  box.addEventListener('click', e => { if(swallow){ swallow = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  box.addEventListener('contextmenu', e => e.preventDefault());
+  box.addEventListener('touchmove', e => { if(on) e.preventDefault(); }, { passive: false });
+}
+function cmpBox(after, before, tagB, tagA){
+  const box = document.createElement('div'); box.className = 'ev-cmp' + (S.cmpUsed ? ' used' : '');
+  box.appendChild(after);
+  if(before){
+    const b = canvas(PW, PH); b.className = 'bf'; b.getContext('2d').drawImage(before, 0, 0, PW, PH); box.appendChild(b);
+    box.insertAdjacentHTML('beforeend', '<i class="ln"></i><span class="tg b"></span><span class="tg a"></span><span class="hl">◐ hold to compare</span>');
+    box.querySelector('.tg.b').textContent = tagB; box.querySelector('.tg.a').textContent = tagA;
+    holdCompare(box);
+  }
+  return box;
+}
+function renderPick(){
+  const P = q('evCPick'), C = S.cands; P.innerHTML = ''; if(!C) return;
+  C.list.forEach((c, k) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'tab'); b.textContent = (c ? '' : '… ') + 'Future ' + 'ABC'[k]; b.disabled = !c; b.classList.toggle('on', C.view === k); b.onclick = () => { const el = q('evCands').children[k]; if(el) centerIn(q('evCands'), el); viewCand(k); }; P.appendChild(b); });
+}
+let candScrollT = 0;
+q('evCands').addEventListener('scroll', () => {
+  cancelAnimationFrame(candScrollT);
+  candScrollT = requestAnimationFrame(() => {
+    const box = q('evCands'), C = S.cands; if(!C || getComputedStyle(box).display !== 'flex') return;
+    const mid = box.scrollLeft + box.clientWidth/2; let best = -1, bd = 1e9;
+    [...box.children].forEach((el, k) => { const d = Math.abs(leftIn(box, el) + el.offsetWidth/2 - mid); if(d < bd){ bd = d; best = k; } });
+    if(best >= 0 && C.list[best] && C.view !== best) viewCand(best);
+  });
+}, { passive: true });
 function renderCands(){
-  const box = q('evCands'), C = S.cands; box.innerHTML = '';
+  const box = q('evCands'), C = S.cands, keep = box.scrollLeft; box.innerHTML = '';
+  renderPick();
   if(!C) return;
+  const parent = S.frames.find(f => f.id === C.parentId), pNum = S.frames.indexOf(parent) + 1;
   C.list.forEach((c, k) => {
     const d = document.createElement('div'), L = 'ABC'[k];
     if(!c){ d.className = 'ev-cand wait'; d.innerHTML = '<canvas width="540" height="270"></canvas><div class="ttl2"><i>' + L + '</i>Future ' + L + '<span>+' + C.dt + ' My</span></div><div class="think" data-k="' + k + '">Thinking…</div>'; box.appendChild(d); return; }
     d.className = 'ev-cand' + (C.view === k ? ' view' : '');
     d.innerHTML = '<div class="ttl2"><i>' + L + '</i>Future ' + L + '<span>seed ' + (c.seed % 100000) + '</span></div><ul></ul><div class="st"></div><button class="btn pri" type="button">✓ Choose ' + L + '</button>';
-    d.insertBefore(c.prev, d.firstChild);
+    d.insertBefore(cmpBox(c.prev, parent && parent.prev, 'Before · frame ' + pNum, 'Future ' + L), d.firstChild);
     const ul = d.querySelector('ul');
     const notes = c.notes.length ? c.notes : [{ k: 'drift', t: 'Steady drift, no big events' }];
     for(const nt of notes){ const li = document.createElement('li'); li.className = nt.k; li.textContent = nt.t; ul.appendChild(li); }
@@ -3260,8 +3375,9 @@ function renderCands(){
     d.querySelector('button').onclick = () => chooseCand(k);
     box.appendChild(d);
   });
+  box.scrollLeft = keep;
 }
-function viewCand(k){ if(!S.cands || !S.cands.list[k]) return; S.cands.view = k; S.showing = { cand: k }; for(const [i, el] of [...q('evCands').children].entries()) el.classList.toggle('view', i === k); render(); }
+function viewCand(k){ if(!S.cands || !S.cands.list[k]) return; S.cands.view = k; S.showing = { cand: k }; for(const [i, el] of [...q('evCands').children].entries()) el.classList.toggle('view', i === k); for(const [i, el] of [...q('evCPick').children].entries()) el.classList.toggle('on', i === k); render(); }
 async function chooseCand(k){
   const C = S.cands, c = C && C.list[k]; if(!c || S.busy) return;
   S.busy = true;
@@ -3274,19 +3390,28 @@ async function chooseCand(k){
     const f = await frameFrom(c.buf, meta); S.frames.splice(pIdx + 1, 0, f); S.sel = pIdx + 1;
   }
   S.busy = false; closeCands(); refresh(); scrollStrip();
+  if(phone()) goTo(q('evStageCard'));
   toast('Frame ' + (S.sel + 1) + ' saved · T+' + S.frames[S.sel].age + ' My. Press Evolve to keep going.');
 }
 function closeCands(){ S.cands = null; S.showing = null; q('evCandCard').classList.add('hide'); q('evCands').innerHTML = ''; render(); }
-q('evCandX').onclick = closeCands;
+q('evCandX').onclick = () => { closeCands(); refresh(); };
 q('evReroll').onclick = () => { if(!S.cands || S.busy) return; const C = S.cands, pIdx = S.frames.findIndex(f => f.id === C.parentId); if(C.mode === 'replace') evolve(pIdx, 'replace', S.frames.findIndex(f => f.id === C.targetId)); else evolve(pIdx, 'insert'); };
 
 /* ---------- stage: preview, zoom, pan ---------- */
 const stage = q('evStage'), cv = q('evCv');
 function shownItem(){
-  if(S.showing && S.showing.cand != null && S.cands && S.cands.list[S.showing.cand]) return { prev: S.cands.list[S.showing.cand].prev, cand: S.showing.cand };
-  const f = cur(); if(!f) return null;
-  if(S.hold){ const i = S.cands ? S.frames.findIndex(x => x.id === S.cands.parentId) : S.sel - 1; const b = S.frames[i]; if(b) return { prev: b.prev, frame: b, before: true }; }
-  return { prev: f.prev, frame: f };
+  const ci = S.showing && S.showing.cand != null && S.cands && S.cands.list[S.showing.cand] ? { prev: S.cands.list[S.showing.cand].prev, cand: S.showing.cand } : null;
+  const f = cur(); if(!f && !ci) return null;
+  if(S.hold){ const i = ci ? S.frames.findIndex(x => x.id === S.cands.parentId) : S.sel - 1; const b = S.frames[i]; if(b) return { prev: b.prev, frame: b, before: true }; }
+  return ci || { prev: f.prev, frame: f };
+}
+function srcOf(it, vb){
+  if(vb.z > 1){
+    if(it.frame && fulls.get(it.frame.id)) return { src: fulls.get(it.frame.id), full: true };
+    if(it.cand != null && S.cands && S.cands.list[it.cand]){ const c = S.cands.list[it.cand]; c.full = c.full || fromBuf(c.buf); return { src: c.full, full: true }; }
+    if(it.frame){ const id = ++wantFull; fullOf(it.frame).then(() => { if(id === wantFull) render(); }); }
+  }
+  return { src: it.prev, full: false };
 }
 function viewBox(){ const z = S.view.z, vw = 1 / z, vh = 1 / z; S.view.v = clamp(S.view.v, vh/2, 1 - vh/2); S.view.u = ((S.view.u % 1) + 1) % 1; return { z, vw, vh, u0: S.view.u - vw/2, v0: S.view.v - vh/2 }; }
 let wantFull = 0;
@@ -3297,12 +3422,7 @@ function render(){
   const vb = viewBox(), dpr = Math.min(3, window.devicePixelRatio || 1);
   const bw = vb.z <= 1 ? PW : Math.round(Math.min(PW*dpr, 1620)), bh = bw / 2;
   if(cv.width !== bw){ cv.width = bw; cv.height = bh; }
-  let src = it.prev, full = false;
-  if(vb.z > 1){
-    if(it.frame && fulls.get(it.frame.id)){ src = fulls.get(it.frame.id); full = true; }
-    else if(it.cand != null && S.cands && S.cands.list[it.cand]){ const c = S.cands.list[it.cand]; c.full = c.full || fromBuf(c.buf); src = c.full; full = true; }
-    else if(it.frame){ const id = ++wantFull; fullOf(it.frame).then(() => { if(id === wantFull) render(); }); }
-  }
+  const { src, full } = srcOf(it, vb);
   const sw = src.width, sh = src.height;
   const draw = (img, alpha) => {
     ctx.globalAlpha = alpha;
@@ -3315,12 +3435,19 @@ function render(){
     if(first < w) ctx.drawImage(img, 0, sy, w - first, h, bw*first / w, 0, bw*(w - first) / w, bh);
     ctx.globalAlpha = 1;
   };
-  ctx.clearRect(0, 0, bw, bh); draw(src, 1);
+  ctx.clearRect(0, 0, bw, bh);
+  const wipe = it.before && S.wipe != null;
+  if(wipe){
+    S.hold = false; const ai = shownItem(); S.hold = true;
+    draw(srcOf(ai, vb).src, 1);
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, bw*S.wipe, bh); ctx.clip(); draw(src, 1); ctx.restore();
+    ctx.fillStyle = '#e0faff'; ctx.fillRect(Math.round(bw*S.wipe) - 1, 0, 2, bh);
+  } else draw(src, 1);
   if(q('evOnion').checked && it.frame && !it.before){ const i = S.frames.indexOf(it.frame), b = S.frames[i - 1]; if(b){ const bsrc = vb.z > 1 && fulls.get(b.id) ? fulls.get(b.id) : b.prev; draw(bsrc, 0.35); } }
   stage.classList.toggle('zoomed', vb.z > 1.001);
   const realPx = full && bw / (vb.vw*sw) >= 1;
   stage.classList.toggle('pix', full && bw / (vb.vw*sw) >= 2);
-  q('evBadge').textContent = vb.z <= 1 ? 'Preview 540 px' + (it.before ? ' · BEFORE' : '') : 'Zoom ' + vb.z.toFixed(1) + '× · ' + (full ? sw + ' px source' + (realPx ? ' · real pixels' : '') : 'loading detail…') + (it.before ? ' · BEFORE' : '');
+  q('evBadge').textContent = S.hold && !it.before ? 'No earlier frame to compare' : wipe ? '◀ BEFORE · AFTER ▶' : vb.z <= 1 ? 'Preview 540 px' + (it.before ? ' · BEFORE' : '') : 'Zoom ' + vb.z.toFixed(1) + '× · ' + (full ? sw + ' px source' + (realPx ? ' · real pixels' : '') : 'loading detail…') + (it.before ? ' · BEFORE' : '');
   const f = cur();
   if(it.cand != null){ q('evStageTtl').textContent = 'Future ' + 'ABC'[it.cand] + ' (preview)'; q('evStageTag').textContent = 'not chosen yet'; }
   else if(f){ const fr = it.frame; q('evStageTtl').textContent = (it.before ? 'Before · ' : '') + 'Frame ' + (S.frames.indexOf(fr) + 1) + ' of ' + S.frames.length; q('evStageTag').textContent = 'T+' + fr.age + ' My'; }
@@ -3341,8 +3468,10 @@ stage.addEventListener('pointerdown', e => {
   if(!cur() || e.target.closest('.ev-bubble')) return;
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   stage.setPointerCapture(e.pointerId);
-  if(ptrs.size === 1) gest = { kind: 'tap', x: e.clientX, y: e.clientY, u: S.view.u, v: S.view.v, t: performance.now() };
-  else if(ptrs.size === 2){ const [a, b] = [...ptrs.values()]; gest = { kind: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y), z: S.view.z }; }
+  if(ptrs.size === 1){
+    const g = gest = { kind: 'tap', x: e.clientX, y: e.clientY, u: S.view.u, v: S.view.v, t: performance.now() };
+    g.ht = setTimeout(() => { if(gest === g && g.kind === 'tap'){ g.kind = 'hold'; S.hold = true; S.wipe = null; if(navigator.vibrate) navigator.vibrate(8); render(); } }, 380);
+  } else if(ptrs.size === 2){ if(gest) clearTimeout(gest.ht); if(S.hold){ S.hold = false; S.wipe = null; } const [a, b] = [...ptrs.values()]; gest = { kind: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y), z: S.view.z }; }
 });
 stage.addEventListener('pointermove', e => {
   if(!ptrs.has(e.pointerId) || !gest) return;
@@ -3350,12 +3479,14 @@ stage.addEventListener('pointermove', e => {
   const r = stage.getBoundingClientRect();
   if(gest.kind === 'pinch' && ptrs.size === 2){ const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y); zoomAt(gest.z*d / Math.max(10, gest.d), ((a.x + b.x)/2 - r.left) / r.width, ((a.y + b.y)/2 - r.top) / r.height); gest.z = S.view.z; gest.d = d; return; }
   const dx = e.clientX - gest.x, dy = e.clientY - gest.y;
-  if(gest.kind === 'tap' && Math.hypot(dx, dy) > 6 && S.view.z > 1.001) gest.kind = 'pan';
+  if(gest.kind === 'hold'){ if(S.wipe != null || Math.abs(dx) > 10){ e.preventDefault(); S.wipe = clamp((e.clientX - r.left) / r.width, 0, 1); render(); } return; }
+  if(gest.kind === 'tap' && Math.hypot(dx, dy) > 6){ clearTimeout(gest.ht); if(S.view.z > 1.001) gest.kind = 'pan'; }
   if(gest.kind === 'pan'){ S.view.u = gest.u - dx / r.width / S.view.z; S.view.v = gest.v - dy / r.height / S.view.z; render(); }
 });
 const endPtr = e => {
   if(!ptrs.has(e.pointerId)) return;
   ptrs.delete(e.pointerId);
+  if(gest){ clearTimeout(gest.ht); if(gest.kind === 'hold'){ S.hold = false; S.wipe = null; render(); } }
   if(gest && gest.kind === 'tap' && e.type === 'pointerup' && performance.now() - gest.t < 500 && Math.hypot(e.clientX - gest.x, e.clientY - gest.y) < 8){ const p = rel(e); tapEdit(p.x, p.y); }
   if(!ptrs.size) gest = null; else if(gest && gest.kind === 'pinch') gest = null;
 };
@@ -3363,6 +3494,8 @@ stage.addEventListener('pointerup', endPtr); stage.addEventListener('pointercanc
 const holdOn = e => { if(!cur()) return; e.preventDefault(); S.hold = true; render(); }, holdOff = () => { if(S.hold){ S.hold = false; render(); } };
 q('evHold').addEventListener('pointerdown', holdOn); ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => q('evHold').addEventListener(t, holdOff));
 q('evOnion').onchange = render;
+stage.addEventListener('contextmenu', e => e.preventDefault());
+stage.addEventListener('touchmove', e => { if(S.hold && gest && gest.kind === 'hold') e.preventDefault(); }, { passive: false });
 window.addEventListener('resize', () => placeBubble());
 
 /* ---------- edit bubble ---------- */
@@ -3392,7 +3525,7 @@ function kindAt(u, v){ const f = cur(), d = f.prev.getContext('2d', { willReadFr
   return L > 150 && Math.max(d[0], d[1], d[2]) - Math.min(d[0], d[1], d[2]) < 45 ? 'ice' : 'land'; }
 function placeBubble(){
   const E = S.edit, f = cur();
-  if(!E || !f || E.frameId !== f.id || (S.showing && S.showing.cand != null)){ bubble.classList.add('hide'); return; }
+  if(!E || !f || E.frameId !== f.id || S.hold || (S.showing && S.showing.cand != null)){ bubble.classList.add('hide'); return; }
   const r = stage.getBoundingClientRect(), vb = viewBox();
   let du = E.u - vb.u0; du = ((du % 1) + 1) % 1; if(du > 0.5 + vb.vw/2) du -= 1;
   const x = du / vb.vw*r.width, y = (E.v - vb.v0) / vb.vh*r.height, rad = E.r / vb.vw*r.width;
@@ -3481,7 +3614,7 @@ function renderStrip(){
   add.onclick = () => { S.sel = S.frames.length - 1; evolve(S.sel, 'insert'); };
   strip.appendChild(add);
 }
-function scrollStrip(){ const el = strip.children[S.sel]; if(el) el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); }
+function scrollStrip(smooth){ const el = strip.children[S.sel]; if(el) centerIn(strip, el, smooth); }
 function select(i){ if(i < 0 || i >= S.frames.length) return; S.sel = i; if(S.showing && S.showing.cand == null) S.showing = null; if(S.edit && S.edit.frameId !== S.frames[i].id) closeEdit(); refresh(); }
 // tap = open; press-and-hold then drag = reorder; quick sideways drag = scroll
 let drag = null;
@@ -3532,7 +3665,7 @@ q('evPlay').onclick = async () => {
     await sleep(1000 / +q('evFps').value);
   }
 };
-function markStrip(){ [...strip.querySelectorAll('.ev-th')].forEach((el, k) => el.classList.toggle('on', k === S.sel)); const el = strip.children[S.sel]; if(el) el.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }
+function markStrip(){ [...strip.querySelectorAll('.ev-th')].forEach((el, k) => el.classList.toggle('on', k === S.sel)); const el = strip.children[S.sel]; if(el){ const x = leftIn(strip, el); if(x < strip.scrollLeft || x + el.offsetWidth > strip.scrollLeft + strip.clientWidth) scrollStrip(false); } }
 q('evRedo').onclick = () => { if(S.sel > 0) evolve(S.sel - 1, 'replace', S.sel); };
 q('evUndo').onclick = () => { const f = cur(); if(!f || !f.undo.length) return; const u = f.undo.pop(); Object.assign(f, u, { scan: null }); fulls.delete(f.id); rgbas.delete(f.id); refresh(); toast('Undid the last edit on frame ' + (S.sel + 1) + '.'); };
 q('evDup').onclick = () => { const f = cur(); if(!f) return; const d = Object.assign({}, f, { id: S.nextId++, undo: [], kind: f.kind === 'source' ? 'edit' : f.kind }); S.frames.splice(S.sel + 1, 0, d); S.sel++; refresh(); scrollStrip(); };
@@ -3706,7 +3839,7 @@ async function ask(text){
   await think(cot, 'Bubble placed on the map ✓');
   p.textContent = 'I put ' + (/^[aeiou]/i.test(meta.t) ? 'an ' : 'a ') + meta.t.toLowerCase() + ' bubble on ' + why.split(' (')[0] + '. Drag it to adjust, use the knob to resize' + (meta.dir ? ' and the arrow to aim it' : '') + ', then apply.';
   actions(msg, () => applyEdit());
-  if(window.matchMedia('(max-width:999px)').matches) q('evStageCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if(phone() && !inView(q('evStage'))) goTo(q('evStageCard'));
 }
 function actions(msg, go){ const a = document.createElement('div'); a.className = 'ev-acts'; a.innerHTML = '<button class="btn pri" type="button">✦ Apply</button><button class="btn" type="button">Cancel</button>'; const [y, n] = a.querySelectorAll('button'); y.onclick = () => { a.remove(); go(); }; n.onclick = () => { a.remove(); closeEdit(); }; msg.appendChild(a); log.scrollTop = 1e9; }
 q('evAsk').addEventListener('submit', e => { e.preventDefault(); const t = q('evQ').value.trim(); if(!t) return; q('evQ').value = ''; ask(t); });
@@ -3727,8 +3860,16 @@ function refresh(){
   q('evDup').disabled = !has || S.busy; q('evDel').disabled = S.frames.length < 2 || S.busy; q('evZip').disabled = !has || S.busy;
   q('evTimeTag').textContent = S.frames.length + ' frame' + (S.frames.length === 1 ? '' : 's') + (has ? ' · ' + (S.frames[S.frames.length - 1].age) + ' My span' : '');
   q('evMeta').textContent = has ? S.W + ' × ' + S.H + (f.stats ? ' · ice ' + fmtPct(f.stats.ice) + ' · land ' + fmtPct(f.stats.land) : '') : '';
+  q('evDockStep').value = String(S.step);
+  q('evDockGo').disabled = S.busy && !S.cands;
+  q('evDockTxt').textContent = !has ? '⬆ Load a map' : S.cands ? (S.busy ? 'Making 3 futures…' : '↑ Pick a future') : S.busy ? 'Working…' : '✦ Evolve';
+  q('evDockGo').title = has ? 'Show 3 futures of frame ' + (S.sel + 1) : 'Load a planet map';
   renderStrip(); evText(); render();
 }
+for(const b of q('evDock').querySelectorAll('[data-go]')) b.onclick = () => goTo(q(b.dataset.go));
+q('evDockStep').onchange = () => { const b = [...q('evStep').children].find(x => x.dataset.s === q('evDockStep').value); if(b) b.click(); };
+q('evDockGo').onclick = () => { if(!cur()){ q('evFile').click(); return; } if(S.cands){ goTo(q('evCandCard')); return; } evolve(S.sel, 'insert'); };
+q('evQ').addEventListener('focus', () => ui.classList.add('typing')); q('evQ').addEventListener('blur', () => ui.classList.remove('typing'));
 window.addEventListener('beforeunload', e => { if(S.frames.length > 1){ e.preventDefault(); e.returnValue = ''; } });
 
 /* ---------- switching between Enhance and Create Evolution ---------- */
